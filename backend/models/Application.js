@@ -79,6 +79,8 @@ const applicationSchema = new mongoose.Schema(
     acceptanceLetterGeneratedAt: { type: Date },
     // Program type for the acceptance letter: 'MIRI' or 'FIJSE' (Future Innovators Japan Selection Entry)
     acceptanceLetterProgramType: { type: String, enum: ['MIRI', 'FIJSE', 'EMFUTECH'], default: 'MIRI' },
+    // When the corrected EMFUTECH letter (fixed program dates) was emailed to the student
+    emfutechLetterCorrectionSentAt: { type: Date },
 
     // MIRI: Registration fee (Stripe) — required before confirming dates
     registrationFeeStatus: { type: String, enum: ['pending', 'paid'] },

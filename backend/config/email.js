@@ -926,6 +926,141 @@ Evaluation Committee`;
 };
 
 /**
+ * Send an EMFUTECH student their corrected decision letter (the first version had the wrong program dates).
+ * The corrected PDF goes as an attachment, and the dashboard link lets them download it again.
+ * @param {string} userEmail - User email
+ * @param {string} userName - User name
+ * @param {string} dashboardUrl - Dashboard URL
+ * @param {Buffer} pdfBuffer - Corrected letter PDF
+ * @param {string} programDates - Correct program dates, e.g. 'March 22nd to June 11th, 2027'
+ */
+export const sendEmfutechLetterCorrectionNotification = async (userEmail, userName, dashboardUrl, pdfBuffer, programDates) => {
+  try {
+    const transporter = createTransporter();
+    await transporter.verify();
+
+    const safeUserName = escapeHtml(userName || 'Applicant');
+    const safeDates = escapeHtml(programDates);
+    const portalBase = process.env.STUDENT_PORTAL_URL || process.env.FRONTEND_URL || 'https://studentportal.mirai-education.tech';
+    const finalDashboardUrl = (dashboardUrl || `${portalBase.replace(/\/$/, '')}/dashboard`).trim();
+
+    const textVersion = `Mirai Innovation Research Institute - Corrected EMFUTECH Decision Letter
+
+Hello ${userName || 'Applicant'},
+
+We noticed that the decision letter we recently sent you for the EMFUTECH Program had incorrect program dates. We apologize for the confusion.
+
+The correct program dates are: ${programDates}.
+
+Your corrected decision letter is attached to this email. You can also download it at any time from your dashboard:
+
+${finalDashboardUrl}
+
+Everything else in your letter, including your registration code, stays the same.
+
+If you have any questions, please contact us.
+
+Best regards,
+Mirai Innovation Research Institute
+Evaluation Committee`;
+
+    const htmlVersion = `
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Corrected EMFUTECH Decision Letter</title>
+</head>
+<body style="margin: 0; padding: 0; font-family: Arial, 'Helvetica Neue', Helvetica, sans-serif; background-color: #f4f4f4;">
+  <table role="presentation" style="width: 100%; border-collapse: collapse;">
+    <tr>
+      <td style="padding: 20px 0; text-align: center; background-color: #ffffff;">
+        <table role="presentation" style="width: 600px; margin: 0 auto; border-collapse: collapse; background-color: #ffffff;">
+          <tr>
+            <td style="padding: 40px 30px; text-align: center; border-bottom: 3px solid #059669;">
+              <h1 style="margin: 0; color: #047857; font-size: 24px; font-weight: bold;">
+                Mirai Innovation Research Institute
+              </h1>
+              <p style="margin: 5px 0 0 0; color: #64748b; font-size: 14px;">
+                Evaluation and Selection System
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding: 40px 30px; text-align: left;">
+              <h2 style="margin: 0 0 20px 0; color: #1e293b; font-size: 22px; font-weight: 600; text-align: center;">
+                Corrected EMFUTECH Decision Letter
+              </h2>
+              <p style="margin: 0 0 20px 0; color: #475569; font-size: 16px; line-height: 1.6;">
+                Hello <strong>${safeUserName}</strong>,
+              </p>
+              <p style="margin: 0 0 20px 0; color: #475569; font-size: 16px; line-height: 1.6;">
+                We noticed that the decision letter we recently sent you for the <strong>EMFUTECH Program</strong> had incorrect program dates. We apologize for the confusion.
+              </p>
+              <div style="margin: 0 0 20px 0; padding: 16px 20px; background-color: #ecfdf5; border-left: 4px solid #059669; border-radius: 4px;">
+                <p style="margin: 0; color: #065f46; font-size: 16px; line-height: 1.6;">
+                  Correct program dates: <strong>${safeDates}</strong>
+                </p>
+              </div>
+              <p style="margin: 0 0 20px 0; color: #475569; font-size: 16px; line-height: 1.6;">
+                Your corrected decision letter is attached to this email. You can also download it at any time from your <strong>Dashboard</strong>.
+              </p>
+              <p style="margin: 0 0 30px 0; color: #475569; font-size: 16px; line-height: 1.6;">
+                Everything else in your letter, including your registration code, stays the same.
+              </p>
+              <div style="text-align: center; margin-top: 30px;">
+                <a href="${finalDashboardUrl}" style="display: inline-block; padding: 14px 32px; background-color: #059669; color: #ffffff; text-decoration: none; border-radius: 6px; font-weight: 600; font-size: 16px;">
+                  Go to Dashboard
+                </a>
+              </div>
+              <p style="margin: 30px 0 0 0; color: #64748b; font-size: 14px; line-height: 1.6;">
+                If you have any questions, please contact our support team.
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding: 30px; background-color: #f8fafc; border-top: 1px solid #e2e8f0; text-align: center;">
+              <p style="margin: 0 0 10px 0; color: #64748b; font-size: 12px;">
+                <strong>Mirai Innovation Research Institute</strong>
+              </p>
+              <p style="margin: 0; color: #94a3b8; font-size: 11px; line-height: 1.6;">
+                Edge Honmachi Bldg 3F<br>
+                2-3-12 Minamihonmachi, Chuo-ku, Osaka, Japan 541-0054<br>
+                <a href="mailto:contact@mirai-innovation-lab.com" style="color: #2563eb; text-decoration: none;">contact@mirai-innovation-lab.com</a>
+              </p>
+              <p style="margin: 15px 0 0 0; color: #cbd5e1; font-size: 11px;">
+                This is an automated email, please do not reply to this message.
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+    const safeFileName = String(userName || 'Applicant').replace(/[^a-zA-Z0-9_\-\s]/g, '').trim().replace(/\s+/g, '_') || 'Applicant';
+
+    const result = await transporter.sendMail({
+      from: `"Mirai Innovation Research Institute" <${process.env.EMAIL_USER}>`,
+      to: userEmail,
+      replyTo: process.env.EMAIL_USER,
+      subject: 'Corrected EMFUTECH Decision Letter (updated program dates) - Mirai Innovation Research Institute',
+      text: textVersion,
+      html: htmlVersion,
+      attachments: pdfBuffer
+        ? [{ filename: `Decision_Letter_EMFUTECH_${safeFileName}.pdf`, content: pdfBuffer, contentType: 'application/pdf' }]
+        : [],
+    });
+    return { success: true, messageId: result.messageId };
+  } catch (error) {
+    return { success: false, error: error.message };
+  }
+};
+
+/**
  * Invitation for a first-round Future Innovators Japan applicant to apply to the new call from their dashboard.
  * @param {string} userName - User name
  * @param {{ earlyBirdDeadlineLabel: string, deadlineLabel: string, applicationUrl: string }} details -

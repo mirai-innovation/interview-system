@@ -10,6 +10,7 @@ import {
   sendBulkEmailToActiveUsers,
   sendReportResponseNotification,
   sendAcceptanceLetterReadyNotification,
+  sendEmfutechLetterCorrectionNotification,
   buildFijReapplyInvitation,
   sendFijReapplyInvitation,
 } from "../config/email.js";
@@ -24,7 +25,7 @@ import {
 } from "../utils/fijReapply.js";
 import * as XLSX from "xlsx";
 import archiver from "archiver";
-import { streamAcceptanceLetterPdf, generateAcceptanceLetterPdfBuffer } from "../utils/acceptanceLetterPdf.js";
+import { streamAcceptanceLetterPdf, generateAcceptanceLetterPdfBuffer, EMFUTECH_PROGRAM_DATES } from "../utils/acceptanceLetterPdf.js";
 import { streamInvoicePdf } from "../utils/invoicePdf.js";
 import { resolveStudentCode } from "../utils/studentCode.js";
 import { S3Client, GetObjectCommand } from "@aws-sdk/client-s3";
@@ -1872,6 +1873,108 @@ router.post("/acceptance-letter/notify-bulk", async (req, res) => {
   } catch (error) {
     console.error("Error in bulk acceptance letter notify:", error);
     res.status(500).json({ message: "Error processing bulk acceptance letter notification" });
+  }
+});
+
+// EMFUTECH letters were first generated with the wrong program dates.
+// List every student who got an EMFUTECH letter, with whether the corrected one was already emailed.
+router.get("/emfutech-letter-corrections", async (req, res) => {
+  try {
+    const applications = await Application.find({
+      acceptanceLetterProgramType: "EMFUTECH",
+      acceptanceLetterGeneratedAt: { $ne: null },
+    })
+      .select("userId firstName lastName acceptanceLetterGeneratedAt emfutechLetterCorrectionSentAt")
+      .populate("userId", "name email program")
+      .sort({ acceptanceLetterGeneratedAt: -1 })
+      .lean();
+
+    const letters = applications
+      .filter((app) => app.userId)
+      .map((app) => ({
+        userId: app.userId._id,
+        name: app.firstName && app.lastName ? `${app.firstName} ${app.lastName}` : app.userId.name,
+        email: app.userId.email,
+        program: app.userId.program,
+        letterGeneratedAt: app.acceptanceLetterGeneratedAt,
+        correctionSentAt: app.emfutechLetterCorrectionSentAt || null,
+      }));
+
+    res.json({ letters, programDates: EMFUTECH_PROGRAM_DATES });
+  } catch (error) {
+    console.error("Error listing EMFUTECH letter corrections:", error);
+    res.status(500).json({ message: "Error listing EMFUTECH letters" });
+  }
+});
+
+// Email the corrected EMFUTECH letter (PDF attached) to the selected students.
+router.post("/emfutech-letter-corrections/send", async (req, res) => {
+  try {
+    const { userIds } = req.body;
+    if (!Array.isArray(userIds) || userIds.length === 0) {
+      return res.status(400).json({ message: "userIds array is required and must not be empty." });
+    }
+
+    const studentPortalBase = (process.env.STUDENT_PORTAL_URL || process.env.FRONTEND_URL || "https://studentportal.mirai-education.tech").replace(/\/$/, "");
+    const dashboardUrl = `${studentPortalBase}/dashboard`;
+    const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+    const results = [];
+    let sent = 0;
+    let failed = 0;
+
+    for (let i = 0; i < userIds.length; i++) {
+      const userId = userIds[i];
+      try {
+        const user = await User.findById(userId).select("-password");
+        const application = user ? await Application.findOne({ userId }) : null;
+        if (!user || !application || application.acceptanceLetterProgramType !== "EMFUTECH" || !application.acceptanceLetterGeneratedAt) {
+          results.push({ userId, email: user?.email || null, success: false, reason: "No EMFUTECH letter for this user" });
+          failed++;
+          continue;
+        }
+
+        const fullName =
+          application.firstName && application.lastName
+            ? `${application.firstName} ${application.lastName}`
+            : user.name;
+        const pdfBuffer = await generateAcceptanceLetterPdfBuffer(user, application, "EMFUTECH");
+
+        const emailResult = await sendEmfutechLetterCorrectionNotification(
+          user.email,
+          fullName,
+          dashboardUrl,
+          pdfBuffer,
+          EMFUTECH_PROGRAM_DATES
+        );
+        if (!emailResult.success) {
+          results.push({ userId, email: user.email, success: false, reason: emailResult.error });
+          failed++;
+        } else {
+          application.emfutechLetterCorrectionSentAt = new Date();
+          await application.save();
+          results.push({ userId, email: user.email, success: true });
+          sent++;
+        }
+      } catch (err) {
+        console.error(`EMFUTECH correction: error for user ${userId}:`, err);
+        results.push({ userId, email: null, success: false, reason: err.message || "Unknown error" });
+        failed++;
+      }
+
+      // Space out emails to stay under Gmail rate limits
+      if (i < userIds.length - 1) await delay(2000);
+    }
+
+    res.json({
+      message: `Processed ${userIds.length} user(s): ${sent} sent, ${failed} failed.`,
+      sent,
+      failed,
+      results,
+    });
+  } catch (error) {
+    console.error("Error sending EMFUTECH letter corrections:", error);
+    res.status(500).json({ message: "Error sending corrected EMFUTECH letters" });
   }
 });
 

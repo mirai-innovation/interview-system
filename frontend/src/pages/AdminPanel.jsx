@@ -223,6 +223,11 @@ const AdminPanel = () => {
   const [loadingPendingDecisionLetters, setLoadingPendingDecisionLetters] = useState(false);
   const [pendingDecisionActionUserId, setPendingDecisionActionUserId] = useState(null);
   const [pendingDecisionProgramByUserId, setPendingDecisionProgramByUserId] = useState({});
+  const [emfutechLetters, setEmfutechLetters] = useState([]);
+  const [emfutechProgramDates, setEmfutechProgramDates] = useState('');
+  const [loadingEmfutechLetters, setLoadingEmfutechLetters] = useState(false);
+  const [selectedEmfutechIds, setSelectedEmfutechIds] = useState(new Set());
+  const [sendingEmfutechCorrections, setSendingEmfutechCorrections] = useState(false);
 
   useEffect(() => {
     if (initialLoadExecutedRef.current) {
@@ -234,6 +239,7 @@ const AdminPanel = () => {
     fetchInvoiceRequests();
     fetchPaymentProofRequests();
     fetchPendingDecisionLetters();
+    fetchEmfutechLetters();
   }, []);
 
   useEffect(() => {
@@ -311,6 +317,44 @@ const AdminPanel = () => {
       console.error('Error fetching pending decision letters:', err);
     } finally {
       setLoadingPendingDecisionLetters(false);
+    }
+  };
+
+  const fetchEmfutechLetters = async () => {
+    try {
+      setLoadingEmfutechLetters(true);
+      const response = await api.get('/admin/emfutech-letter-corrections');
+      const letters = response.data?.letters || [];
+      setEmfutechLetters(letters);
+      setEmfutechProgramDates(response.data?.programDates || '');
+      // Preselect everyone who has not received the corrected letter yet
+      setSelectedEmfutechIds(new Set(letters.filter((l) => !l.correctionSentAt).map((l) => String(l.userId))));
+    } catch (err) {
+      console.error('Error fetching EMFUTECH letters:', err);
+    } finally {
+      setLoadingEmfutechLetters(false);
+    }
+  };
+
+  const sendEmfutechCorrections = async () => {
+    const ids = Array.from(selectedEmfutechIds);
+    if (ids.length === 0) return;
+    const resending = emfutechLetters.filter((l) => selectedEmfutechIds.has(String(l.userId)) && l.correctionSentAt).length;
+    const note = resending > 0 ? `\n\n${resending} of them already received the correction and will get it again.` : '';
+    if (!confirm(`Send the corrected EMFUTECH letter (${emfutechProgramDates}) to ${ids.length} student(s)?${note}`)) return;
+    setSendingEmfutechCorrections(true);
+    try {
+      const response = await api.post('/admin/emfutech-letter-corrections/send', { userIds: ids });
+      const failedRows = (response.data?.results || []).filter((r) => !r.success);
+      const failedText = failedRows.length
+        ? `\n\nFailed:\n${failedRows.map((r) => `${r.email || r.userId}: ${r.reason}`).join('\n')}`
+        : '';
+      alert(`${response.data?.message || 'Done.'}${failedText}`);
+      await fetchEmfutechLetters();
+    } catch (err) {
+      alert(err.response?.data?.message || 'Error sending corrected letters.');
+    } finally {
+      setSendingEmfutechCorrections(false);
     }
   };
 
@@ -927,6 +971,127 @@ const AdminPanel = () => {
                   </tbody>
                 </table>
               </div>
+            )}
+          </div>
+        </div>
+
+        {/* EMFUTECH letters: send the corrected letter (fixed program dates) */}
+        <div className="glass-card p-5 sm:p-6 md:p-8 mb-6 sm:mb-8 rounded-2xl border border-gray-200/60">
+          <div className="flex flex-col gap-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-lg sm:text-xl font-semibold text-gray-800 mb-1">
+                  EMFUTECH letter corrections
+                  {emfutechLetters.filter((l) => !l.correctionSentAt).length > 0 && (
+                    <span className="ml-2 inline-flex items-center justify-center min-w-[1.5rem] h-6 px-2 rounded-full bg-orange-500 text-white text-xs font-bold">
+                      {emfutechLetters.filter((l) => !l.correctionSentAt).length}
+                    </span>
+                  )}
+                </h2>
+                <p className="text-sm text-gray-500">
+                  EMFUTECH letters were sent with the wrong program dates. The letter now says <strong>{emfutechProgramDates || '…'}</strong>. Email the corrected letter (PDF attached) to the selected students.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={fetchEmfutechLetters}
+                disabled={loadingEmfutechLetters || sendingEmfutechCorrections}
+                className="px-3 py-1.5 text-sm rounded-lg border border-gray-300 hover:bg-gray-50 disabled:opacity-50"
+              >
+                Refresh
+              </button>
+            </div>
+            {loadingEmfutechLetters ? (
+              <p className="text-sm text-gray-500">Loading EMFUTECH letters...</p>
+            ) : emfutechLetters.length === 0 ? (
+              <p className="text-sm text-gray-500">No EMFUTECH letters have been generated.</p>
+            ) : (
+              <>
+                <div className="overflow-x-auto rounded-xl border border-gray-200">
+                  <table className="w-full min-w-[640px] text-left text-sm">
+                    <thead className="bg-gray-50 border-b border-gray-200">
+                      <tr>
+                        <th className="px-4 py-3 w-10">
+                          <input
+                            type="checkbox"
+                            checked={selectedEmfutechIds.size === emfutechLetters.length}
+                            onChange={(e) =>
+                              setSelectedEmfutechIds(
+                                e.target.checked ? new Set(emfutechLetters.map((l) => String(l.userId))) : new Set()
+                              )
+                            }
+                            disabled={sendingEmfutechCorrections}
+                            aria-label="Select all"
+                          />
+                        </th>
+                        <th className="px-4 py-3 font-semibold text-gray-700">Name</th>
+                        <th className="px-4 py-3 font-semibold text-gray-700">Email</th>
+                        <th className="px-4 py-3 font-semibold text-gray-700">Letter generated</th>
+                        <th className="px-4 py-3 font-semibold text-gray-700">Correction</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {emfutechLetters.map((row) => {
+                        const uid = String(row.userId);
+                        const formatD = (d) => d ? new Date(d).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
+                        return (
+                          <tr key={uid} className="bg-white/60 hover:bg-white/80">
+                            <td className="px-4 py-3">
+                              <input
+                                type="checkbox"
+                                checked={selectedEmfutechIds.has(uid)}
+                                onChange={(e) =>
+                                  setSelectedEmfutechIds((prev) => {
+                                    const next = new Set(prev);
+                                    if (e.target.checked) next.add(uid);
+                                    else next.delete(uid);
+                                    return next;
+                                  })
+                                }
+                                disabled={sendingEmfutechCorrections}
+                              />
+                            </td>
+                            <td className="px-4 py-3">
+                              <button
+                                type="button"
+                                onClick={() => fetchUserDetails(uid)}
+                                disabled={loadingDetails}
+                                className="text-left font-medium text-blue-600 hover:text-blue-700 hover:underline disabled:opacity-50"
+                              >
+                                {row.name || '—'}
+                              </button>
+                            </td>
+                            <td className="px-4 py-3 text-gray-700">{row.email || '—'}</td>
+                            <td className="px-4 py-3 text-gray-700">{formatD(row.letterGeneratedAt)}</td>
+                            <td className="px-4 py-3">
+                              {row.correctionSentAt ? (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-800 whitespace-nowrap">
+                                  Sent {formatD(row.correctionSentAt)}
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-orange-100 text-orange-800 whitespace-nowrap">
+                                  Not sent
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="flex flex-wrap items-center justify-end gap-3">
+                  <span className="text-sm text-gray-500">{selectedEmfutechIds.size} selected</span>
+                  <button
+                    type="button"
+                    onClick={sendEmfutechCorrections}
+                    disabled={sendingEmfutechCorrections || selectedEmfutechIds.size === 0}
+                    className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium disabled:opacity-50"
+                  >
+                    {sendingEmfutechCorrections ? 'Sending…' : 'Send corrected letter'}
+                  </button>
+                </div>
+              </>
             )}
           </div>
         </div>

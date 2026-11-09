@@ -31,6 +31,9 @@ export function streamAcceptanceLetterPdf(res, user, application, programType = 
  * @param {string} programType - Program type: 'MIRI' or 'FIJSE'
  * @returns {Promise<Buffer>}
  */
+// Dates printed on the EMFUTECH decision letter
+export const EMFUTECH_PROGRAM_DATES = "March 22nd to June 11th, 2027";
+
 export function generateAcceptanceLetterPdfBuffer(user, application, programType = 'MIRI') {
   return new Promise((resolve, reject) => {
     const chunks = [];
@@ -386,7 +389,7 @@ function streamEMFUTECHAcceptanceLetterPdf(res, user, application) {
     .font("Helvetica")
     .fontSize(11)
     .text(
-      "Subject: Official Final Decision for EMFUTECH Program 2026",
+      "Subject: Official Final Decision for EMFUTECH Program 2027",
       { align: "right", width: textWidth }
     );
   doc.moveDown(1.5);
@@ -402,7 +405,7 @@ function streamEMFUTECHAcceptanceLetterPdf(res, user, application) {
   doc
     .font("Helvetica")
     .text(
-      "On behalf of the evaluation committee of the Emerging Future Technology Training Program 2026 at the Mirai Innovation Research Institute, it is a great pleasure to inform you that you have been ",
+      "On behalf of the evaluation committee of the Emerging Future Technology Training Program 2027 at the Mirai Innovation Research Institute, it is a great pleasure to inform you that you have been ",
       { ...bodyOptions, continued: true }
     )
     .font("Helvetica-Bold")
@@ -413,7 +416,7 @@ function streamEMFUTECHAcceptanceLetterPdf(res, user, application) {
       { continued: true }
     )
     .font("Helvetica-Bold")
-    .text("September 14th to December 4th, 2026", { continued: true })
+    .text(EMFUTECH_PROGRAM_DATES, { continued: true })
     .font("Helvetica")
     .text(".", { continued: false });
   doc.moveDown(0.8);
