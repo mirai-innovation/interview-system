@@ -85,6 +85,8 @@ const userSchema = new mongoose.Schema(
 
     // When the invitation to the second Future Innovators Japan round was emailed
     fijReapplyNotifiedAt: { type: Date },
+    // When the deadline extension notice (Dec 25, 2026) was emailed
+    fijExtensionNotifiedAt: { type: Date },
   },
   { timestamps: true }
 );

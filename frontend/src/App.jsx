@@ -12,6 +12,7 @@ import Results from './pages/Results';
 import AdminPanel from './pages/AdminPanel';
 import AdminInvoiceStats from './pages/AdminInvoiceStats';
 import AdminFijReapply from './pages/AdminFijReapply';
+import AdminFijExtension from './pages/AdminFijExtension';
 import AdminInvoicePdfDownload from './pages/AdminInvoicePdfDownload';
 import ApplicationForm from './pages/ApplicationForm';
 import ScheduleScreening from './pages/ScheduleScreening';
@@ -93,6 +94,14 @@ function App() {
             element={
               <AdminRoute>
                 <AdminInvoiceStats />
+              </AdminRoute>
+            }
+          />
+          <Route
+            path="/admin/fij-extension"
+            element={
+              <AdminRoute>
+                <AdminFijExtension />
               </AdminRoute>
             }
           />

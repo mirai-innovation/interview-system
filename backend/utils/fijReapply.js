@@ -8,9 +8,12 @@ export const FIJ_PREVIOUS_ROUND = "FIJ-2026-1";
 export const FIJ_CURRENT_ROUND = "FIJ-2026-2";
 // Registration for the second round reopened on this date; earlier accounts belong to the first round.
 export const FIJ_CURRENT_ROUND_OPENED_AT = new Date("2026-09-30T00:00:00+09:00");
-// Last moment to restart an application (end of Dec 18, 2026, Japan time).
-export const FIJ_REAPPLY_DEADLINE = new Date("2026-12-18T23:59:59+09:00");
-export const FIJ_REAPPLY_DEADLINE_LABEL = "December 18th, 2026";
+// Last moment to restart an application (end of Dec 25, 2026, Japan time).
+// Extended from Dec 18 to Dec 25, 2026.
+export const FIJ_REAPPLY_DEADLINE = new Date("2026-12-25T23:59:59+09:00");
+export const FIJ_REAPPLY_DEADLINE_LABEL = "December 25th, 2026";
+export const FIJ_ORIGINAL_DEADLINE_LABEL = "December 18th, 2026";
+export const FIJ_RESULTS_DATE_LABEL = "December 28th, 2026";
 export const FIJ_EARLY_BIRD_DEADLINE_LABEL = "November 18th, 2026";
 // Where applicants apply and pay before using this platform
 export const FIJ_APPLICATION_URL = "https://www.mirai-innovation-lab.com/future-innovators-japan-selection-entry/";
@@ -19,6 +22,12 @@ export const FIJ_INVITATION_DETAILS = {
   earlyBirdDeadlineLabel: FIJ_EARLY_BIRD_DEADLINE_LABEL,
   deadlineLabel: FIJ_REAPPLY_DEADLINE_LABEL,
   applicationUrl: FIJ_APPLICATION_URL,
+};
+// Details shown in the deadline extension email
+export const FIJ_EXTENSION_DETAILS = {
+  originalDeadlineLabel: FIJ_ORIGINAL_DEADLINE_LABEL,
+  deadlineLabel: FIJ_REAPPLY_DEADLINE_LABEL,
+  resultsDateLabel: FIJ_RESULTS_DATE_LABEL,
 };
 
 // User fields that hold CV, interview and survey progress

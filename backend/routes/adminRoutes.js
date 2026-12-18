@@ -13,6 +13,8 @@ import {
   sendEmfutechLetterCorrectionNotification,
   buildFijReapplyInvitation,
   sendFijReapplyInvitation,
+  buildFijDeadlineExtension,
+  sendFijDeadlineExtension,
 } from "../config/email.js";
 import {
   FIJ_PROGRAM,
@@ -21,6 +23,7 @@ import {
   FIJ_REAPPLY_DEADLINE,
   FIJ_REAPPLY_DEADLINE_LABEL,
   FIJ_INVITATION_DETAILS,
+  FIJ_EXTENSION_DETAILS,
   isFijReapplyEligible,
 } from "../utils/fijReapply.js";
 import * as XLSX from "xlsx";
@@ -2103,6 +2106,140 @@ router.post("/fij-reapply/notify", async (req, res) => {
   } catch (error) {
     console.error("Error sending FIJ reapply invitations:", error);
     res.status(500).json({ message: "Error sending invitations" });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Future Innovators Japan: deadline extension notice for current-round applicants
+// ---------------------------------------------------------------------------
+
+// Current-round applicants: accounts created after the round opened, plus first-round
+// accounts that applied again.
+const findFijCurrentRoundUserFilter = async () => {
+  const roundApps = await Application.find({ applicationRound: FIJ_CURRENT_ROUND }).select("userId").lean();
+  return {
+    program: FIJ_PROGRAM,
+    $or: [
+      { createdAt: { $gte: FIJ_CURRENT_ROUND_OPENED_AT } },
+      { _id: { $in: roundApps.map((a) => a.userId) } },
+    ],
+  };
+};
+
+router.get("/fij-extension", async (req, res) => {
+  try {
+    const users = await User.find(await findFijCurrentRoundUserFilter())
+      .select("name email createdAt cvAnalyzed interviewCompleted fijExtensionNotifiedAt")
+      .sort({ name: 1 });
+    const applications = await Application.find({ userId: { $in: users.map((u) => u._id) } })
+      .select("userId firstName lastName step1Completed fijPaymentProofUrl")
+      .lean();
+    const appByUserId = new Map(applications.map((a) => [a.userId.toString(), a]));
+
+    const list = users.map((user) => {
+      const app = appByUserId.get(user._id.toString());
+      return {
+        _id: user._id,
+        name: fullNameOf(user, app),
+        email: user.email,
+        reapplicant: user.createdAt < FIJ_CURRENT_ROUND_OPENED_AT,
+        hasProof: !!app?.fijPaymentProofUrl,
+        formCompleted: !!app?.step1Completed,
+        cvAnalyzed: !!user.cvAnalyzed,
+        interviewCompleted: !!user.interviewCompleted,
+        notifiedAt: user.fijExtensionNotifiedAt || null,
+      };
+    });
+
+    res.json({
+      round: FIJ_CURRENT_ROUND,
+      ...FIJ_EXTENSION_DETAILS,
+      summary: {
+        total: list.length,
+        completed: list.filter((u) => u.interviewCompleted).length,
+        notified: list.filter((u) => u.notifiedAt).length,
+      },
+      list,
+    });
+  } catch (error) {
+    console.error("Error loading FIJ extension list:", error);
+    res.status(500).json({ message: "Error loading Future Innovators Japan applicants" });
+  }
+});
+
+router.get("/fij-extension/preview", async (req, res) => {
+  const name = typeof req.query.name === "string" && req.query.name.trim() ? req.query.name.trim() : "Applicant Name";
+  res.json(buildFijDeadlineExtension(name, FIJ_EXTENSION_DETAILS));
+});
+
+// Send the notice to any address as a test; does not mark anyone as notified
+router.post("/fij-extension/test", async (req, res) => {
+  try {
+    const email = typeof req.body.email === "string" ? req.body.email.trim() : "";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ message: "A valid email address is required." });
+    }
+    const name = typeof req.body.name === "string" && req.body.name.trim() ? req.body.name.trim() : "Applicant Name";
+    const result = await sendFijDeadlineExtension(email, name, FIJ_EXTENSION_DETAILS);
+    if (!result.success) {
+      return res.status(502).json({ message: `Email could not be sent: ${result.error}` });
+    }
+    res.json({ message: `Test email sent to ${email}.` });
+  } catch (error) {
+    console.error("Error sending FIJ extension test email:", error);
+    res.status(500).json({ message: "Error sending test email" });
+  }
+});
+
+// Send the notice to selected current-round applicants, in small batches
+router.post("/fij-extension/notify", async (req, res) => {
+  try {
+    const { userIds } = req.body;
+    if (!Array.isArray(userIds) || userIds.length === 0) {
+      return res.status(400).json({ message: "userIds array is required and must not be empty." });
+    }
+    if (userIds.length > FIJ_NOTIFY_MAX_BATCH) {
+      return res.status(400).json({ message: `Send at most ${FIJ_NOTIFY_MAX_BATCH} users per request.` });
+    }
+    const validIds = userIds.filter((id) => mongoose.Types.ObjectId.isValid(id));
+    const filter = await findFijCurrentRoundUserFilter();
+    const allowed = await User.find({ ...filter, _id: { $in: validIds } }).select("_id").lean();
+    const allowedIds = new Set(allowed.map((u) => u._id.toString()));
+
+    const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const results = [];
+    for (let i = 0; i < userIds.length; i++) {
+      const userId = userIds[i];
+      try {
+        if (!allowedIds.has(String(userId))) {
+          results.push({ userId, email: null, success: false, reason: "Not a current-round applicant" });
+          continue;
+        }
+        const user = await User.findById(userId).select("name email");
+        const application = await Application.findOne({ userId }).select("firstName lastName");
+        const emailResult = await sendFijDeadlineExtension(user.email, fullNameOf(user, application), FIJ_EXTENSION_DETAILS);
+        if (!emailResult.success) {
+          results.push({ userId, email: user.email, success: false, reason: emailResult.error });
+          continue;
+        }
+        const notifiedAt = new Date();
+        await User.updateOne({ _id: userId }, { $set: { fijExtensionNotifiedAt: notifiedAt } });
+        results.push({ userId, email: user.email, success: true, notifiedAt });
+      } catch (err) {
+        results.push({ userId, email: null, success: false, reason: err.message || "Unknown error" });
+      }
+      // Avoid Gmail rate limits
+      if (i < userIds.length - 1) await delay(2000);
+    }
+
+    res.json({
+      sent: results.filter((r) => r.success).length,
+      failed: results.filter((r) => !r.success).length,
+      results,
+    });
+  } catch (error) {
+    console.error("Error sending FIJ extension notices:", error);
+    res.status(500).json({ message: "Error sending notices" });
   }
 });
 

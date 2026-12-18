@@ -168,12 +168,20 @@ export default function AdminFijReapply() {
               Payment proofs for {data.round || 'the current round'} and invitations for first-round applicants. Deadline: {data.deadlineLabel || '—'} (Japan time).
             </p>
           </div>
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+          <Link
+            to="/admin/fij-extension"
+            className="inline-flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold px-4 py-2 rounded-lg"
+          >
+            Deadline extension notice
+          </Link>
           <Link to="/admin" className="inline-flex items-center gap-2 text-blue-600 hover:text-blue-700 font-medium">
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
             </svg>
             Back to Admin Panel
           </Link>
+          </div>
         </div>
 
         {error && <div className="glass-card p-4 mb-6 text-red-700">{error}</div>}

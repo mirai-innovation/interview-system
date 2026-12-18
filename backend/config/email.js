@@ -1233,3 +1233,172 @@ export const sendFijReapplyInvitation = async (userEmail, userName, details) => 
     return { success: false, error: error.message };
   }
 };
+
+/**
+ * Notice for current-round Future Innovators Japan applicants that the application deadline was extended.
+ * @param {string} userName - User name
+ * @param {{ originalDeadlineLabel: string, deadlineLabel: string, resultsDateLabel: string }} details -
+ *   Human-readable dates (e.g. 'December 25th, 2026')
+ * @returns {{ subject: string, text: string, html: string }}
+ */
+export const buildFijDeadlineExtension = (userName, { originalDeadlineLabel, deadlineLabel, resultsDateLabel }) => {
+  const portalBase = process.env.STUDENT_PORTAL_URL || process.env.FRONTEND_URL || 'https://studentportal.mirai-education.tech';
+  const portalRoot = portalBase.replace(/\/$/, '');
+  const dashboardUrl = `${portalRoot}/dashboard`;
+  // Images are served by the student portal (frontend/public/email)
+  const logoUrl = `${portalRoot}/email/mirai-logo.png`;
+  const heroUrl = `${portalRoot}/email/fij-hero.jpg`;
+  const safeUserName = escapeHtml(userName || 'Applicant');
+  const safeOriginalDeadline = escapeHtml(originalDeadlineLabel);
+  const safeDeadline = escapeHtml(deadlineLabel);
+  const safeResultsDate = escapeHtml(resultsDateLabel);
+
+  const textVersion = `Mirai Innovation Research Institute - Future Innovators Japan Selection Entry 2027: application deadline extended
+
+Hello ${userName || 'Applicant'},
+
+We are extending the application deadline for the Future Innovators Japan Selection Entry 2027.
+
+New application deadline: ${deadlineLabel} (previously ${originalDeadlineLabel})
+Results announcement: ${resultsDateLabel}
+
+If you have not finished your application yet, you now have until ${deadlineLabel} to complete every step in your dashboard: payment receipt, application form, CV and AI interview.
+
+If you had a technical problem while completing your application, you can try again before the new deadline. If the problem continues, please contact us.
+
+If you have already completed your application, no action is needed. We will announce the results on ${resultsDateLabel}.
+
+Go to your dashboard:
+${dashboardUrl}
+
+Best regards,
+Mirai Innovation Research Institute
+Evaluation Committee`;
+
+  const htmlVersion = `
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Application deadline extended - Future Innovators Japan Selection Entry 2027</title>
+</head>
+<body style="margin: 0; padding: 0; font-family: Arial, 'Helvetica Neue', Helvetica, sans-serif; background-color: #f1f5f9;">
+  <table role="presentation" style="width: 100%; border-collapse: collapse; background-color: #f1f5f9;">
+  <tr>
+    <td style="padding: 24px 0; text-align: center;">
+      <table role="presentation" style="width: 600px; max-width: 100%; margin: 0 auto; border-collapse: collapse; background-color: #ffffff; border-radius: 12px; overflow: hidden;">
+        <tr>
+          <td style="padding: 28px 30px 20px; text-align: center;">
+            <img src="${logoUrl}" alt="Mirai Innovation" width="96" height="96" style="display: block; margin: 0 auto 8px; width: 96px; height: 96px; border: 0;">
+            <p style="margin: 0; color: #1e3a8a; font-size: 16px; font-weight: bold; letter-spacing: 0.3px;">
+              Mirai Innovation Research Institute
+            </p>
+            <p style="margin: 4px 0 0 0; color: #64748b; font-size: 13px;">
+              Osaka, Japan
+            </p>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding: 0;">
+            <img src="${heroUrl}" alt="Future Innovators Japan Selection Entry 2027" width="600" style="display: block; width: 100%; max-width: 600px; height: auto; border: 0;">
+          </td>
+        </tr>
+        <tr>
+          <td style="padding: 24px 30px; text-align: center; background-color: #1e3a8a;">
+            <p style="margin: 0 0 6px 0; color: #bfdbfe; font-size: 13px; font-weight: bold; letter-spacing: 2px; text-transform: uppercase;">
+              Deadline extended
+            </p>
+            <h1 style="margin: 0; color: #ffffff; font-size: 24px; font-weight: bold; line-height: 1.3;">
+              Future Innovators Japan Selection Entry 2027
+            </h1>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding: 36px 30px 40px; text-align: left;">
+            <h2 style="margin: 0 0 20px 0; color: #1e293b; font-size: 22px; font-weight: 600; text-align: center;">
+              You have more time to apply
+            </h2>
+            <p style="margin: 0 0 20px 0; color: #475569; font-size: 16px; line-height: 1.6;">
+              Hello <strong>${safeUserName}</strong>,
+            </p>
+            <p style="margin: 0 0 20px 0; color: #475569; font-size: 16px; line-height: 1.6;">
+              We are extending the application deadline for the <strong>Future Innovators Japan Selection Entry 2027</strong>.
+            </p>
+            <table role="presentation" style="width: 100%; margin: 0 0 24px 0; border-collapse: separate; border-spacing: 0; background-color: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px;">
+              <tr>
+                <td style="padding: 14px 18px 6px; color: #1e3a8a; font-size: 15px; line-height: 1.5;">
+                  <strong>New application deadline:</strong> ${safeDeadline} <span style="color: #64748b;">(previously ${safeOriginalDeadline})</span>
+                </td>
+              </tr>
+              <tr>
+                <td style="padding: 6px 18px 14px; color: #1e3a8a; font-size: 15px; line-height: 1.5;">
+                  <strong>Results announcement:</strong> ${safeResultsDate}
+                </td>
+              </tr>
+            </table>
+            <p style="margin: 0 0 16px 0; color: #475569; font-size: 16px; line-height: 1.6;">
+              <strong>If you have not finished your application yet</strong>, you now have until ${safeDeadline} to complete every step in your dashboard: payment receipt, application form, CV and AI interview.
+            </p>
+            <p style="margin: 0 0 16px 0; color: #475569; font-size: 16px; line-height: 1.6;">
+              If you had a technical problem while completing your application, you can try again before the new deadline. If the problem continues, please contact us.
+            </p>
+            <p style="margin: 0 0 20px 0; color: #475569; font-size: 16px; line-height: 1.6;">
+              <strong>If you have already completed your application</strong>, no action is needed. We will announce the results on ${safeResultsDate}.
+            </p>
+            <div style="text-align: center; margin-top: 30px;">
+              <a href="${dashboardUrl}" style="display: inline-block; margin: 0 6px 12px; padding: 16px 28px; background-color: #2563eb; color: #ffffff; text-decoration: none; border-radius: 6px; font-weight: 600; font-size: 16px;">
+                Go to my Dashboard
+              </a>
+            </div>
+            <p style="margin: 30px 0 0 0; color: #64748b; font-size: 14px; line-height: 1.6;">
+              If you have any questions, please contact us at <a href="mailto:contact@mirai-innovation-lab.com" style="color: #2563eb;">contact@mirai-innovation-lab.com</a>.
+            </p>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding: 30px; background-color: #f8fafc; border-top: 1px solid #e2e8f0; text-align: center;">
+            <p style="margin: 0 0 10px 0; color: #64748b; font-size: 12px;">
+              <strong>Mirai Innovation Research Institute</strong>
+            </p>
+            <p style="margin: 0; color: #94a3b8; font-size: 11px; line-height: 1.6;">
+              Edge Honmachi Bldg 3F<br>
+              2-3-12 Minamihonmachi, Chuo-ku, Osaka, Japan 541-0054<br>
+              <a href="mailto:contact@mirai-innovation-lab.com" style="color: #2563eb; text-decoration: none;">contact@mirai-innovation-lab.com</a>
+            </p>
+            <p style="margin: 15px 0 0 0; color: #cbd5e1; font-size: 11px;">
+              This is an automated email, please do not reply to this message.
+            </p>
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+  </table>
+</body>
+</html>`;
+
+  return {
+    subject: `Application deadline extended to ${deadlineLabel} - Future Innovators Japan Selection Entry 2027`,
+    text: textVersion,
+    html: htmlVersion,
+  };
+};
+
+export const sendFijDeadlineExtension = async (userEmail, userName, details) => {
+  try {
+    const transporter = createTransporter();
+    const { subject, text, html } = buildFijDeadlineExtension(userName, details);
+    const result = await transporter.sendMail({
+      from: `"Mirai Innovation Research Institute" <${process.env.EMAIL_USER}>`,
+      to: userEmail,
+      replyTo: process.env.EMAIL_USER,
+      subject,
+      text,
+      html,
+    });
+    return { success: true, messageId: result.messageId };
+  } catch (error) {
+    return { success: false, error: error.message };
+  }
+};
