@@ -83,6 +83,9 @@ const Interview = () => {
   const ttsPromiseRef = useRef(null); // Ref para la Promise de TTS (para manejar onAudioEnd)
   const currentQuestionIndexRef = useRef(null); // Ref para rastrear pregunta actual sin causar re-renders
   const reviewEditRef = useRef(null); // Ref para el cuadro de Review and edit (para scroll automático)
+  const uploadedVideoRef = useRef({ blob: null, url: null }); // Last recording uploaded to S3, so retries don't upload it again
+  const autoTranscribedBlobRef = useRef(null); // Last recording sent to transcription automatically (once per recording)
+  const [savingVideo, setSavingVideo] = useState(false); // True while the presentation video is being saved before moving on
 
   // Function to get default questions based on program (from main)
   const getDefaultQuestions = (program) => {
@@ -489,6 +492,80 @@ const Interview = () => {
     alert('Pasting text is not allowed in this interview.');
   };
 
+  // Uploads a recording directly to S3 and returns its public URL.
+  // The same recording is only uploaded once.
+  const uploadRecording = async (blob, mimeType, fileExtension) => {
+    if (uploadedVideoRef.current.blob === blob && uploadedVideoRef.current.url) {
+      return uploadedVideoRef.current.url;
+    }
+    const uploadUrlResponse = await api.post('/users/get-upload-url', {
+      fileName: `recording_${Date.now()}.${fileExtension}`,
+      contentType: mimeType
+    });
+    const { uploadUrl, publicUrl } = uploadUrlResponse.data;
+    const uploadResponse = await fetch(uploadUrl, {
+      method: 'PUT',
+      body: blob,
+      headers: {
+        'Content-Type': mimeType,
+      },
+    });
+    if (!uploadResponse.ok) {
+      throw new Error(`S3 upload failed: ${uploadResponse.status} ${uploadResponse.statusText}`);
+    }
+    uploadedVideoRef.current = { blob, url: publicUrl };
+    return publicUrl;
+  };
+
+  // Saves the presentation video (question 1) in the user's profile.
+  // videoAnswers[0] holds the URL (a string) only once the server has confirmed it.
+  const savePresentationVideo = async (url, transcription) => {
+    const textAnswersOnly = answers.slice(1, allQuestions.length + 1);
+    while (textAnswersOnly.length < allQuestions.length) {
+      textAnswersOnly.push('');
+    }
+    const body = {
+      answers: textAnswersOnly,
+      currentQuestionIndex: 0,
+      s3VideoUrl: url
+    };
+    if (transcription !== undefined) {
+      body.videoTranscription = transcription;
+    }
+    await api.post('/users/save-interview-progress', body);
+    setVideoAnswers(prev => {
+      const next = [...prev];
+      next[0] = url;
+      return next;
+    });
+  };
+
+  // Leaves the presentation video only when it is saved on the server.
+  const handleVideoNext = async () => {
+    if (savingVideo) return;
+    setSavingVideo(true);
+    setError('');
+    try {
+      let url = typeof videoAnswers[0] === 'string' ? videoAnswers[0] : null;
+      if (!url) {
+        if (!videoBlob) {
+          setError('Your video was not recorded. Please record it again before continuing.');
+          return;
+        }
+        const { mimeType, fileExtension } = getVideoFormat(videoBlobType || videoBlob.type);
+        url = await uploadRecording(videoBlob, mimeType, fileExtension);
+      }
+      await savePresentationVideo(url, videoPresentationTranscription);
+    } catch (saveError) {
+      console.error('[SAVE VIDEO] Error saving presentation video:', saveError);
+      setError('We could not save your video. Please check your connection and click "Next Question" again. Your recording is still here.');
+      return;
+    } finally {
+      setSavingVideo(false);
+    }
+    handleNextQuestion();
+  };
+
   const handleNextQuestion = () => {
     // REQUERIMIENTO 2.1: Cancelar cualquier TTS activo (Estado de Transición)
     cancelTTS();
@@ -528,10 +605,15 @@ const Interview = () => {
       videoRef.current.srcObject = null;
     }
     
-    // Limpiar video answers
-    const newVideoAnswers = [...videoAnswers];
-    newVideoAnswers[currentQuestionIndex] = null;
-    setVideoAnswers(newVideoAnswers);
+    // Limpiar video answers. El video de presentación (índice 0) se conserva:
+    // el resumen final lo usa para saber si está guardado.
+    if (currentQuestionIndex !== 0) {
+      setVideoAnswers(prev => {
+        const next = [...prev];
+        next[currentQuestionIndex] = null;
+        return next;
+      });
+    }
     
     // Reset ref para permitir lectura de nueva pregunta
     currentQuestionIndexRef.current = null;
@@ -568,6 +650,14 @@ const Interview = () => {
     const mins = Math.floor(remaining / 60);
     const secs = remaining % 60;
     return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+  };
+
+  // Normalizes a recording's MIME type and gives the matching file extension
+  const getVideoFormat = (type) => {
+    const mimeType = type && type.startsWith('video/') ? type : 'video/webm';
+    if (mimeType.includes('mp4')) return { mimeType: 'video/mp4', fileExtension: 'mp4' };
+    if (mimeType.includes('quicktime') || mimeType.includes('mov')) return { mimeType: 'video/quicktime', fileExtension: 'mov' };
+    return { mimeType: 'video/webm', fileExtension: 'webm' };
   };
 
   // Helper function to get supported MIME type for MediaRecorder
@@ -877,9 +967,11 @@ const Interview = () => {
         setRecordedVideo(videoURL);
         
         // Store video blob for current question
-        const newVideoAnswers = [...videoAnswers];
-        newVideoAnswers[currentQuestionIndex] = blob;
-        setVideoAnswers(newVideoAnswers);
+        setVideoAnswers(prev => {
+          const next = [...prev];
+          next[currentQuestionIndex] = blob;
+          return next;
+        });
       };
 
       // Start recording with timeslice to ensure data is available
@@ -955,6 +1047,11 @@ const Interview = () => {
     if (!videoBlob || isRecording || isTranscribing || isReviewMode || answerSaved || submitting || interviewCompleted || showSatisfactionSurvey) {
       return;
     }
+    // Each recording starts its transcription once. transcribeVideo handles its own retries;
+    // without this check every failure started a new transcription in parallel.
+    if (autoTranscribedBlobRef.current === videoBlob) {
+      return;
+    }
     
     // REQUERIMIENTO 3.1: Transición a TRANSCRIBING (TTS completamente silenciado)
     setVoiceState('TRANSCRIBING');
@@ -975,6 +1072,7 @@ const Interview = () => {
             !interviewCompleted &&
             !showSatisfactionSurvey &&
             currentQuestionIndex === 0) {
+          autoTranscribedBlobRef.current = videoBlob;
           transcribeVideo();
         }
       }, 200);
@@ -996,6 +1094,7 @@ const Interview = () => {
           !showSatisfactionSurvey &&
           currentQuestionIndex !== undefined && 
           currentQuestionIndex > 0) { // Preguntas de texto empiezan en índice 1
+        autoTranscribedBlobRef.current = videoBlob;
         transcribeVideo();
       }
     }, 200);
@@ -1207,6 +1306,7 @@ const Interview = () => {
       const sizeInMB = (videoBlob.size / (1024 * 1024)).toFixed(2);
       setError(`Video file is too large (${sizeInMB}MB). Maximum size is 50MB. Please record a shorter video.`);
       setIsTranscribing(false);
+      setIsReviewMode(true); // Let the student retake it or continue instead of getting stuck
       return;
     }
 
@@ -1221,53 +1321,20 @@ const Interview = () => {
         ? `Transcribing audio... (Attempt ${retryCount + 1}/${MAX_RETRIES + 1})`
         : 'Transcribing audio...');
       
-      // Use stored MIME type or fallback to blob type
-      let mimeType = videoBlobType || videoBlob.type || 'video/webm';
+      const { mimeType, fileExtension } = getVideoFormat(videoBlobType || videoBlob.type);
       
-      // Ensure we have a valid video MIME type
-      if (!mimeType.startsWith('video/')) {
-        // Try to detect from blob content or use default
-        mimeType = 'video/webm';
+      // Step 1: Upload the video directly to S3
+      const publicUrl = await uploadRecording(videoBlob, mimeType, fileExtension);
+      
+      // Step 2: Save the presentation video now, so it is kept even if the transcription fails
+      if (questionIndexAtStart === 0) {
+        try {
+          await savePresentationVideo(publicUrl);
+        } catch (saveError) {
+          // handleVideoNext tries again before leaving this question
+          console.error('[SAVE PROGRESS] Error guardando video:', saveError);
+        }
       }
-      
-      // Determine file extension based on MIME type
-      let fileExtension = 'webm';
-      if (mimeType.includes('mp4')) {
-        fileExtension = 'mp4';
-        mimeType = 'video/mp4'; // Ensure correct MIME type
-      } else if (mimeType.includes('webm')) {
-        fileExtension = 'webm';
-        mimeType = 'video/webm'; // Ensure correct MIME type
-      } else if (mimeType.includes('quicktime') || mimeType.includes('mov')) {
-        fileExtension = 'mov';
-        mimeType = 'video/quicktime';
-      }
-      
-      // Step 1: Get presigned URL from backend for direct S3 upload
-      const uploadUrlResponse = await api.post('/users/get-upload-url', {
-        fileName: `recording_${Date.now()}.${fileExtension}`,
-        contentType: mimeType
-      });
-      
-      const { uploadUrl, publicUrl } = uploadUrlResponse.data;
-      
-      // Step 2: Upload video directly to S3
-      const videoFile = new File([videoBlob], `recording_${Date.now()}.${fileExtension}`, {
-        type: mimeType
-      });
-      
-      const uploadResponse = await fetch(uploadUrl, {
-        method: 'PUT',
-        body: videoBlob,
-        headers: {
-          'Content-Type': mimeType,
-        },
-      });
-      
-      if (!uploadResponse.ok) {
-        throw new Error(`S3 upload failed: ${uploadResponse.status} ${uploadResponse.statusText}`);
-      }
-      
       
       // REQUERIMIENTO 3: Mantener estado TRANSCRIBING durante todo el proceso
       // Step 3: Send S3 URL to backend for transcription
@@ -1302,26 +1369,11 @@ const Interview = () => {
           // Si es video de presentación (índice 0), guardar transcripción por separado
           if (currentQuestionIndex === 0) {
             setVideoPresentationTranscription(transcription);
-            // Guardar el video en el progreso después de transcribirlo
-            // Para las respuestas de texto, solo enviar las respuestas de las preguntas de texto (índices 1+)
-            // answers[0] no se usa porque corresponde al video, no a una respuesta de texto
-            if (publicUrl) {
-              try {
-                // Extraer solo las respuestas de texto (desde índice 1 en adelante, que corresponden a las preguntas de texto)
-                const textAnswersOnly = answers.slice(1, allQuestions.length + 1);
-                // Asegurar que tenga la longitud correcta (allQuestions.length)
-                while (textAnswersOnly.length < allQuestions.length) {
-                  textAnswersOnly.push('');
-                }
-                await api.post('/users/save-interview-progress', {
-                  answers: textAnswersOnly,
-                  currentQuestionIndex: currentQuestionIndex,
-                  s3VideoUrl: publicUrl,
-                  videoTranscription: transcription
-                });
-              } catch (saveError) {
-                console.error('[SAVE PROGRESS] Error guardando video:', saveError);
-              }
+            // El video ya está guardado; añadir ahora su transcripción
+            try {
+              await savePresentationVideo(publicUrl, transcription);
+            } catch (saveError) {
+              console.error('[SAVE PROGRESS] Error guardando transcripción:', saveError);
             }
           } else {
             // Para preguntas de texto, usar el flujo normal
@@ -1433,6 +1485,9 @@ const Interview = () => {
     setVideoBlobType(null); // Reset MIME type
     setRecordingTime(0);
     setTranscribedText('');
+    if (currentQuestionIndex === 0) {
+      setVideoPresentationTranscription(''); // Never keep the previous video's transcription
+    }
     setIsReviewMode(false);
     setError('');
     setMessage('');
@@ -2407,10 +2462,11 @@ const Interview = () => {
                     </button>
                     <button
                       type="button"
-                      onClick={handleNextQuestion}
-                      className="bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white rounded-full px-6 sm:px-8 py-2 sm:py-3 font-semibold transition shadow-lg hover:shadow-xl text-sm sm:text-base flex items-center gap-2"
+                      onClick={handleVideoNext}
+                      disabled={savingVideo}
+                      className="bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white rounded-full px-6 sm:px-8 py-2 sm:py-3 font-semibold transition shadow-lg hover:shadow-xl text-sm sm:text-base flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                      <span>Next Question</span>
+                      <span>{savingVideo ? 'Saving video...' : 'Next Question'}</span>
                       <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
                       </svg>
