@@ -173,7 +173,7 @@ export default function AdminFijReapply() {
             to="/admin/fij-extension"
             className="inline-flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold px-4 py-2 rounded-lg"
           >
-            Deadline extension notice
+            Results date notice
           </Link>
           <Link to="/admin" className="inline-flex items-center gap-2 text-blue-600 hover:text-blue-700 font-medium">
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

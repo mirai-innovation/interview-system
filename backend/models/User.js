@@ -87,6 +87,8 @@ const userSchema = new mongoose.Schema(
     fijReapplyNotifiedAt: { type: Date },
     // When the deadline extension notice (Dec 25, 2026) was emailed
     fijExtensionNotifiedAt: { type: Date },
+    // When the notice that results moved to Dec 29, 2026 was emailed
+    fijResultsNoticeNotifiedAt: { type: Date },
   },
   { timestamps: true }
 );

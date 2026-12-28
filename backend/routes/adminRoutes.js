@@ -13,8 +13,8 @@ import {
   sendEmfutechLetterCorrectionNotification,
   buildFijReapplyInvitation,
   sendFijReapplyInvitation,
-  buildFijDeadlineExtension,
-  sendFijDeadlineExtension,
+  buildFijResultsNotice,
+  sendFijResultsNotice,
 } from "../config/email.js";
 import {
   FIJ_PROGRAM,
@@ -23,7 +23,7 @@ import {
   FIJ_REAPPLY_DEADLINE,
   FIJ_REAPPLY_DEADLINE_LABEL,
   FIJ_INVITATION_DETAILS,
-  FIJ_EXTENSION_DETAILS,
+  FIJ_RESULTS_NOTICE_DETAILS,
   isFijReapplyEligible,
 } from "../utils/fijReapply.js";
 import * as XLSX from "xlsx";
@@ -2110,7 +2110,7 @@ router.post("/fij-reapply/notify", async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
-// Future Innovators Japan: deadline extension notice for current-round applicants
+// Future Innovators Japan: results date notice for current-round applicants
 // ---------------------------------------------------------------------------
 
 // Current-round applicants: accounts created after the round opened, plus first-round
@@ -2129,7 +2129,7 @@ const findFijCurrentRoundUserFilter = async () => {
 router.get("/fij-extension", async (req, res) => {
   try {
     const users = await User.find(await findFijCurrentRoundUserFilter())
-      .select("name email createdAt cvAnalyzed interviewCompleted fijExtensionNotifiedAt")
+      .select("name email createdAt cvAnalyzed interviewCompleted fijResultsNoticeNotifiedAt")
       .sort({ name: 1 });
     const applications = await Application.find({ userId: { $in: users.map((u) => u._id) } })
       .select("userId firstName lastName step1Completed fijPaymentProofUrl")
@@ -2147,13 +2147,13 @@ router.get("/fij-extension", async (req, res) => {
         formCompleted: !!app?.step1Completed,
         cvAnalyzed: !!user.cvAnalyzed,
         interviewCompleted: !!user.interviewCompleted,
-        notifiedAt: user.fijExtensionNotifiedAt || null,
+        notifiedAt: user.fijResultsNoticeNotifiedAt || null,
       };
     });
 
     res.json({
       round: FIJ_CURRENT_ROUND,
-      ...FIJ_EXTENSION_DETAILS,
+      ...FIJ_RESULTS_NOTICE_DETAILS,
       summary: {
         total: list.length,
         completed: list.filter((u) => u.interviewCompleted).length,
@@ -2169,7 +2169,7 @@ router.get("/fij-extension", async (req, res) => {
 
 router.get("/fij-extension/preview", async (req, res) => {
   const name = typeof req.query.name === "string" && req.query.name.trim() ? req.query.name.trim() : "Applicant Name";
-  res.json(buildFijDeadlineExtension(name, FIJ_EXTENSION_DETAILS));
+  res.json(buildFijResultsNotice(name, FIJ_RESULTS_NOTICE_DETAILS));
 });
 
 // Send the notice to any address as a test; does not mark anyone as notified
@@ -2180,7 +2180,7 @@ router.post("/fij-extension/test", async (req, res) => {
       return res.status(400).json({ message: "A valid email address is required." });
     }
     const name = typeof req.body.name === "string" && req.body.name.trim() ? req.body.name.trim() : "Applicant Name";
-    const result = await sendFijDeadlineExtension(email, name, FIJ_EXTENSION_DETAILS);
+    const result = await sendFijResultsNotice(email, name, FIJ_RESULTS_NOTICE_DETAILS);
     if (!result.success) {
       return res.status(502).json({ message: `Email could not be sent: ${result.error}` });
     }
@@ -2217,13 +2217,13 @@ router.post("/fij-extension/notify", async (req, res) => {
         }
         const user = await User.findById(userId).select("name email");
         const application = await Application.findOne({ userId }).select("firstName lastName");
-        const emailResult = await sendFijDeadlineExtension(user.email, fullNameOf(user, application), FIJ_EXTENSION_DETAILS);
+        const emailResult = await sendFijResultsNotice(user.email, fullNameOf(user, application), FIJ_RESULTS_NOTICE_DETAILS);
         if (!emailResult.success) {
           results.push({ userId, email: user.email, success: false, reason: emailResult.error });
           continue;
         }
         const notifiedAt = new Date();
-        await User.updateOne({ _id: userId }, { $set: { fijExtensionNotifiedAt: notifiedAt } });
+        await User.updateOne({ _id: userId }, { $set: { fijResultsNoticeNotifiedAt: notifiedAt } });
         results.push({ userId, email: user.email, success: true, notifiedAt });
       } catch (err) {
         results.push({ userId, email: null, success: false, reason: err.message || "Unknown error" });
