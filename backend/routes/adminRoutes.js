@@ -13,8 +13,8 @@ import {
   sendEmfutechLetterCorrectionNotification,
   buildFijReapplyInvitation,
   sendFijReapplyInvitation,
-  buildFijResultsNotice,
-  sendFijResultsNotice,
+  buildFijSemifinalistsNotice,
+  sendFijSemifinalistsNotice,
 } from "../config/email.js";
 import {
   FIJ_PROGRAM,
@@ -23,7 +23,7 @@ import {
   FIJ_REAPPLY_DEADLINE,
   FIJ_REAPPLY_DEADLINE_LABEL,
   FIJ_INVITATION_DETAILS,
-  FIJ_RESULTS_NOTICE_DETAILS,
+  FIJ_SEMIFINALISTS_NOTICE_DETAILS,
   isFijReapplyEligible,
 } from "../utils/fijReapply.js";
 import * as XLSX from "xlsx";
@@ -2129,7 +2129,7 @@ const findFijCurrentRoundUserFilter = async () => {
 router.get("/fij-extension", async (req, res) => {
   try {
     const users = await User.find(await findFijCurrentRoundUserFilter())
-      .select("name email createdAt cvAnalyzed interviewCompleted fijResultsNoticeNotifiedAt")
+      .select("name email createdAt cvAnalyzed interviewCompleted fijSemifinalistsNotifiedAt")
       .sort({ name: 1 });
     const applications = await Application.find({ userId: { $in: users.map((u) => u._id) } })
       .select("userId firstName lastName step1Completed fijPaymentProofUrl")
@@ -2147,13 +2147,13 @@ router.get("/fij-extension", async (req, res) => {
         formCompleted: !!app?.step1Completed,
         cvAnalyzed: !!user.cvAnalyzed,
         interviewCompleted: !!user.interviewCompleted,
-        notifiedAt: user.fijResultsNoticeNotifiedAt || null,
+        notifiedAt: user.fijSemifinalistsNotifiedAt || null,
       };
     });
 
     res.json({
       round: FIJ_CURRENT_ROUND,
-      ...FIJ_RESULTS_NOTICE_DETAILS,
+      ...FIJ_SEMIFINALISTS_NOTICE_DETAILS,
       summary: {
         total: list.length,
         completed: list.filter((u) => u.interviewCompleted).length,
@@ -2169,7 +2169,7 @@ router.get("/fij-extension", async (req, res) => {
 
 router.get("/fij-extension/preview", async (req, res) => {
   const name = typeof req.query.name === "string" && req.query.name.trim() ? req.query.name.trim() : "Applicant Name";
-  res.json(buildFijResultsNotice(name, FIJ_RESULTS_NOTICE_DETAILS));
+  res.json(buildFijSemifinalistsNotice(name, FIJ_SEMIFINALISTS_NOTICE_DETAILS));
 });
 
 // Send the notice to any address as a test; does not mark anyone as notified
@@ -2180,7 +2180,7 @@ router.post("/fij-extension/test", async (req, res) => {
       return res.status(400).json({ message: "A valid email address is required." });
     }
     const name = typeof req.body.name === "string" && req.body.name.trim() ? req.body.name.trim() : "Applicant Name";
-    const result = await sendFijResultsNotice(email, name, FIJ_RESULTS_NOTICE_DETAILS);
+    const result = await sendFijSemifinalistsNotice(email, name, FIJ_SEMIFINALISTS_NOTICE_DETAILS);
     if (!result.success) {
       return res.status(502).json({ message: `Email could not be sent: ${result.error}` });
     }
@@ -2217,13 +2217,13 @@ router.post("/fij-extension/notify", async (req, res) => {
         }
         const user = await User.findById(userId).select("name email");
         const application = await Application.findOne({ userId }).select("firstName lastName");
-        const emailResult = await sendFijResultsNotice(user.email, fullNameOf(user, application), FIJ_RESULTS_NOTICE_DETAILS);
+        const emailResult = await sendFijSemifinalistsNotice(user.email, fullNameOf(user, application), FIJ_SEMIFINALISTS_NOTICE_DETAILS);
         if (!emailResult.success) {
           results.push({ userId, email: user.email, success: false, reason: emailResult.error });
           continue;
         }
         const notifiedAt = new Date();
-        await User.updateOne({ _id: userId }, { $set: { fijResultsNoticeNotifiedAt: notifiedAt } });
+        await User.updateOne({ _id: userId }, { $set: { fijSemifinalistsNotifiedAt: notifiedAt } });
         results.push({ userId, email: user.email, success: true, notifiedAt });
       } catch (err) {
         results.push({ userId, email: null, success: false, reason: err.message || "Unknown error" });

@@ -89,6 +89,8 @@ const userSchema = new mongoose.Schema(
     fijExtensionNotifiedAt: { type: Date },
     // When the notice that results moved to Dec 29, 2026 was emailed
     fijResultsNoticeNotifiedAt: { type: Date },
+    // When the semifinalists announcement was emailed
+    fijSemifinalistsNotifiedAt: { type: Date },
   },
   { timestamps: true }
 );

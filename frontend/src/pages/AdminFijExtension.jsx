@@ -98,7 +98,7 @@ export default function AdminFijExtension() {
     if (ids.length === 0) return;
     const alreadyNotified = data.list.filter((u) => selected.has(u._id) && u.notifiedAt).length;
     const warning = alreadyNotified ? `\n\n${alreadyNotified} of them were already notified and will receive it again.` : '';
-    if (!window.confirm(`Send the results date notice to ${ids.length} applicant(s)?${warning}`)) return;
+    if (!window.confirm(`Send the semifinalists announcement to ${ids.length} applicant(s)?${warning}`)) return;
 
     setSending(true);
     const state = { done: 0, total: ids.length, sent: 0, failed: [] };
@@ -134,10 +134,9 @@ export default function AdminFijExtension() {
       <div className="container mx-auto px-4 py-8 max-w-7xl">
         <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">Future Innovators Japan: results date notice</h1>
+            <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">Future Innovators Japan: semifinalists announcement</h1>
             <p className="text-gray-600 mt-1">
-              Notice for {data.round || 'current-round'} applicants. Interview deadline: {data.interviewDeadlineLabel || '—'}. Results:{' '}
-              {data.resultsDateLabel || '—'}.
+              Notice for {data.round || 'current-round'} applicants. Links to the published list. Final winner: {data.winnerDateLabel || '—'}.
             </p>
           </div>
           <Link to="/admin/fij-reapply" className="inline-flex items-center gap-2 text-blue-600 hover:text-blue-700 font-medium">
@@ -171,7 +170,7 @@ export default function AdminFijExtension() {
             </p>
             {preview ? (
               <iframe
-                title="Results date notice email preview"
+                title="Semifinalists announcement email preview"
                 srcDoc={preview.html}
                 sandbox=""
                 className="w-full h-[520px] rounded-lg border border-gray-200 bg-white"

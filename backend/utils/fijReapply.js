@@ -12,10 +12,7 @@ export const FIJ_CURRENT_ROUND_OPENED_AT = new Date("2026-09-30T00:00:00+09:00")
 // Extended from Dec 18 to Dec 25, 2026.
 export const FIJ_REAPPLY_DEADLINE = new Date("2026-12-25T23:59:59+09:00");
 export const FIJ_REAPPLY_DEADLINE_LABEL = "December 25th, 2026";
-// One more day for applicants with interview problems; results moved from Dec 28 to Dec 29, 2026.
-export const FIJ_INTERVIEW_DEADLINE_LABEL =
-  "Monday, December 28, 11:59 PM Mexico City time (Tuesday, December 29, 2:59 PM Japan time)";
-export const FIJ_RESULTS_DATE_LABEL = "Tuesday, December 29, 2026 (Mexico City time)";
+export const FIJ_WINNER_DATE_LABEL = "December 31st, 2026";
 export const FIJ_EARLY_BIRD_DEADLINE_LABEL = "November 18th, 2026";
 // Where applicants apply and pay before using this platform
 export const FIJ_APPLICATION_URL = "https://www.mirai-innovation-lab.com/future-innovators-japan-selection-entry/";
@@ -25,10 +22,10 @@ export const FIJ_INVITATION_DETAILS = {
   deadlineLabel: FIJ_REAPPLY_DEADLINE_LABEL,
   applicationUrl: FIJ_APPLICATION_URL,
 };
-// Details shown in the results date notice
-export const FIJ_RESULTS_NOTICE_DETAILS = {
-  interviewDeadlineLabel: FIJ_INTERVIEW_DEADLINE_LABEL,
-  resultsDateLabel: FIJ_RESULTS_DATE_LABEL,
+// Details shown in the semifinalists notice
+export const FIJ_SEMIFINALISTS_NOTICE_DETAILS = {
+  semifinalistsUrl: FIJ_APPLICATION_URL,
+  winnerDateLabel: FIJ_WINNER_DATE_LABEL,
 };
 
 // User fields that hold CV, interview and survey progress
